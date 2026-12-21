@@ -1,0 +1,33 @@
+name: Instagram anahtarını yenile
+# Instagram anahtarı 60 gün geçerlidir; her pazartesi yenilenir.
+# Gizli anahtar yazabilmek için YENILEME_PAT gerekir (bu repo, Secrets: Read and write).
+on:
+  schedule:
+    - cron: "23 5 * * 1"
+  workflow_dispatch:
+permissions:
+  issues: write
+jobs:
+  yenile:
+    if: github.event_name == 'workflow_dispatch' || vars.OTOMATIK == 'acik'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Yenile
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GH_TOKEN: ${{ secrets.YENILEME_PAT }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          YENI=$(curl -sS --fail-with-body -G "https://graph.instagram.com/refresh_access_token" \
+            --data-urlencode "grant_type=ig_refresh_token" --data-urlencode "access_token=$IG_TOKEN" | jq -er .access_token)
+          echo "::add-mask::$YENI"
+          printf %s "$YENI" | gh secret set IG_TOKEN
+          echo "Anahtar yenilendi"
+      - name: Sorun olursa haber ver
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh issue create --title "Instagram anahtarı yenilenemedi" --body "Yeni anahtar alınıp IG_TOKEN olarak girilmeli."

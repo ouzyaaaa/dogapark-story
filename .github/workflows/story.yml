@@ -1,0 +1,47 @@
+name: Günlük story
+on:
+  schedule:
+    - cron: "7 16 * * *" # her gün 19.07 (Türkiye)
+  workflow_dispatch:
+    inputs:
+      mod:
+        description: "deneme: sadece bağlantıyı kontrol eder. paylas: gerçekten paylaşır."
+        type: choice
+        options: [deneme, paylas]
+        default: deneme
+permissions:
+  contents: write
+  issues: write
+concurrency: story
+jobs:
+  paylas:
+    # Zamanlı paylaşım, OTOMATIK değişkeni "acik" yapılana kadar kapalıdır
+    if: github.event_name == 'workflow_dispatch' || vars.OTOMATIK == 'acik'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Story
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          GORSEL_ADRESI: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}
+          MOD: ${{ inputs.mod || 'paylas' }}
+        run: python3 paylas.py "$MOD"
+      - name: Sırayı kaydet
+        run: |
+          git diff --quiet durum.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Story paylaşıldı" durum.json
+          for i in 1 2 3; do git push && exit 0; git pull --rebase; sleep 5; done
+          exit 1
+      - name: Sorun olursa haber ver
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh issue create --title "Story paylaşımında sorun var" \
+            --body "Ayrıntı: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
