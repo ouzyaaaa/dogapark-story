@@ -4,8 +4,10 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-API = os.environ.get("IG_API", "https://graph.instagram.com")
 TOKEN = os.environ.get("IG_TOKEN", "").strip()
+FACEBOOK = TOKEN.startswith("EAA")  # EAA... Facebook, IG... Instagram girişiyle alınan anahtar
+API = os.environ.get("IG_API") or ("https://graph.facebook.com" if FACEBOOK else "https://graph.instagram.com")
+HESAP = os.environ.get("IG_HESAP", "").strip().lstrip("@").lower()  # birden çok hesap varsa hangisi
 BEKLE = float(os.environ.get("BEKLE", "5"))
 DURUM = Path("durum.json")
 
@@ -33,6 +35,45 @@ def bekle(kutu, hedef):
     raise RuntimeError("Instagram zamanında yanıt vermedi")
 
 
+def hesap_bul():
+    """(hesap kimliği, kullanıcı adı)"""
+    if not FACEBOOK:
+        ben = istek("GET", "me", fields="user_id,username")
+        hesaplar = {ben["username"].lower(): ben["user_id"]}
+    else:
+        alan = "instagram_business_account{id,username}"
+        try:
+            sayfalar = istek("GET", "me/accounts", fields=alan, limit=100)["data"]
+        except RuntimeError as hata:
+            try:
+                sayfalar = [istek("GET", "me", fields=alan)]  # sayfa anahtarı
+            except RuntimeError:
+                raise hata from None
+        ig = [x["instagram_business_account"] for x in sayfalar if "instagram_business_account" in x]
+        hesaplar = {x["username"].lower(): x["id"] for x in ig}
+    if HESAP:
+        hesaplar = {k: v for k, v in hesaplar.items() if k == HESAP}
+    if len(hesaplar) != 1:
+        sys.exit("HATA: " + (f"birden çok Instagram hesabı var, IG_HESAP ile seçilmeli: {', '.join(hesaplar)}" if hesaplar
+                 else "anahtarın eriştiği (Facebook Sayfası'na bağlı) Instagram hesabı bulunamadı"))
+    ad, kimlik = next(iter(hesaplar.items()))
+    return kimlik, ad
+
+
+def sure_yaz():
+    if not FACEBOOK:
+        return
+    try:
+        d = istek("GET", "debug_token", input_token=TOKEN)["data"]
+    except Exception:
+        return print("Anahtarın süresi okunamadı")
+    b = d.get("expires_at", 0)
+    print("Anahtar süresi:", "süresiz" if not b else f"{(b - time.time()) / 86400:.1f} gün kaldı")
+    eksik = {"instagram_basic", "instagram_content_publish"} - set(d.get("scopes", []))
+    if eksik:
+        sys.exit(f"HATA: anahtarda eksik izin var: {', '.join(sorted(eksik))}")
+
+
 def main(mod):
     if not TOKEN:
         sys.exit("HATA: IG_TOKEN gizli anahtarı girilmemiş")
@@ -45,16 +86,17 @@ def main(mod):
     with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=30) as c:
         if c.headers.get_content_type() != "image/jpeg":
             sys.exit(f"HATA: görsel açılmıyor: {url}")
-    ben = istek("GET", "me", fields="user_id,username")
-    print(f"Hesap: @{ben['username']} | sıradaki: {kalan[0]} | kalan: {len(kalan)}")
+    kimlik, ad = hesap_bul()
+    print(f"Hesap: @{ad} | sıradaki: {kalan[0]} | kalan: {len(kalan)}")
     if mod != "paylas":
+        sure_yaz()
         return print("DENEME: bağlantı tamam, hiçbir şey paylaşılmadı")
     if bugun in durum["paylasilan"].values():
         return print("Bugünün story'si zaten paylaşılmış")
-    kutu = istek("POST", f"{ben['user_id']}/media", image_url=url, media_type="STORIES")["id"]
+    kutu = istek("POST", f"{kimlik}/media", image_url=url, media_type="STORIES")["id"]
     bekle(kutu, ("FINISHED",))
     try:
-        istek("POST", f"{ben['user_id']}/media_publish", creation_id=kutu)
+        istek("POST", f"{kimlik}/media_publish", creation_id=kutu)
     except Exception as e:  # yanıt kaybolduysa çift paylaşma: gerçekten çıktı mı diye bak
         print("Yayın yanıtı alınamadı, kontrol ediliyor:", e)
         if istek("GET", kutu, fields="status_code")["status_code"] != "PUBLISHED":

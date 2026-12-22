@@ -26,6 +26,7 @@ jobs:
       - name: Story
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          IG_HESAP: ${{ vars.IG_HESAP }}
           GORSEL_ADRESI: https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}
           MOD: ${{ inputs.mod || 'paylas' }}
         run: python3 paylas.py "$MOD"

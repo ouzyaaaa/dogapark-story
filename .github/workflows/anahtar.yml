@@ -20,6 +20,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          case "$IG_TOKEN" in EAA*) echo "Facebook anahtarı, haftalık yenileme gerekmiyor"; exit 0;; esac
           YENI=$(curl -sS --fail-with-body -G "https://graph.instagram.com/refresh_access_token" \
             --data-urlencode "grant_type=ig_refresh_token" --data-urlencode "access_token=$IG_TOKEN" | jq -er .access_token)
           echo "::add-mask::$YENI"
