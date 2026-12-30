@@ -35,11 +35,17 @@ def bekle(kutu, hedef):
     raise RuntimeError("Instagram zamanında yanıt vermedi")
 
 
+KIMLIK = os.environ.get("IG_KIMLIK", "").strip()  # Instagram hesap kodu; verilirse sayfa listesine bakılmaz
+
+
 def hesap_bul():
     """(hesap kimliği, kullanıcı adı)"""
     if not FACEBOOK:
         ben = istek("GET", "me", fields="user_id,username")
         hesaplar = {ben["username"].lower(): ben["user_id"]}
+    elif KIMLIK:
+        x = istek("GET", KIMLIK, fields="id,username")
+        hesaplar = {x["username"].lower(): x["id"]}
     else:
         alan = "instagram_business_account{id,username}"
         try:
