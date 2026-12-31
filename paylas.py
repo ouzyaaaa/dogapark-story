@@ -5,7 +5,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 TOKEN = os.environ.get("IG_TOKEN", "").strip()
-FACEBOOK = TOKEN.startswith("EAA")  # EAA... Facebook, IG... Instagram girişiyle alınan anahtar
+PROXY = os.environ.get("IG_PROXY") == "1"  # anahtarı ağ geçidi ekler, burada görünmez
+FACEBOOK = PROXY or TOKEN.startswith("EAA")  # EAA... Facebook, IG... Instagram girişiyle alınan anahtar
 API = os.environ.get("IG_API") or ("https://graph.facebook.com" if FACEBOOK else "https://graph.instagram.com")
 HESAP = os.environ.get("IG_HESAP", "").strip().lstrip("@").lower()  # birden çok hesap varsa hangisi
 BEKLE = float(os.environ.get("BEKLE", "5"))
@@ -13,7 +14,7 @@ DURUM = Path("durum.json")
 
 
 def istek(yontem, yol, **p):
-    veri = urllib.parse.urlencode({**p, "access_token": TOKEN})
+    veri = urllib.parse.urlencode(p if PROXY else {**p, "access_token": TOKEN})
     url = f"{API}/{yol}"
     r = urllib.request.Request(url if yontem == "POST" else f"{url}?{veri}",
                                data=veri.encode() if yontem == "POST" else None, method=yontem)
@@ -67,7 +68,7 @@ def hesap_bul():
 
 
 def sure_yaz():
-    if not FACEBOOK:
+    if not FACEBOOK or PROXY:
         return
     try:
         d = istek("GET", "debug_token", input_token=TOKEN)["data"]
@@ -81,7 +82,7 @@ def sure_yaz():
 
 
 def main(mod):
-    if not TOKEN:
+    if not TOKEN and not PROXY:
         sys.exit("HATA: IG_TOKEN gizli anahtarı girilmemiş")
     durum = json.loads(DURUM.read_text())
     bugun = datetime.now(ZoneInfo("Europe/Istanbul")).date().isoformat()
